@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 
 project(MScoreVideoSyncPro
-    VERSION 1.0.0
+    VERSION 2.1.0
     DESCRIPTION "Vienna Ensemble Pro 8 Architecture Video Score Player for MuseScore 4"
     LANGUAGES C CXX OBJC OBJCXX
 )
@@ -43,21 +43,47 @@ endif()
 # ==============================================================================
 # FFmpeg & macOS Hardware Acceleration Dependencies
 # ==============================================================================
-find_package(PkgConfig QUIET)
-
 set(FFMPEG_FOUND FALSE)
 
-if(PKG_CONFIG_FOUND)
-    list(APPEND CMAKE_PREFIX_PATH "/opt/homebrew" "/usr/local")
-    set(ENV{PKG_CONFIG_PATH} "/opt/homebrew/lib/pkgconfig:/usr/local/lib/pkgconfig:$ENV{PKG_CONFIG_PATH}")
-    
-    pkg_check_modules(FFMPEG IMPORTED_TARGET libavcodec libavformat libswscale libavutil libswresample)
-    if(FFMPEG_FOUND)
-        message(STATUS "Found FFmpeg via pkg-config: ${FFMPEG_LIBRARIES}")
+# 1. Prefer self-contained static Universal FFmpeg (zero external dylibs)
+if(NOT FFMPEG_STATIC_ROOT)
+    if(EXISTS "${CMAKE_BINARY_DIR}/ffmpeg-universal/lib/libavcodec.a")
+        set(FFMPEG_STATIC_ROOT "${CMAKE_BINARY_DIR}/ffmpeg-universal")
     endif()
 endif()
 
-# Fallback manual discovery if pkg-config is not present or failed
+if(FFMPEG_STATIC_ROOT AND EXISTS "${FFMPEG_STATIC_ROOT}/lib/libavcodec.a")
+    set(FFMPEG_FOUND TRUE)
+    add_library(FFmpeg::FFmpeg INTERFACE IMPORTED)
+    target_include_directories(FFmpeg::FFmpeg INTERFACE "${FFMPEG_STATIC_ROOT}/include")
+    target_link_libraries(FFmpeg::FFmpeg INTERFACE
+        "${FFMPEG_STATIC_ROOT}/lib/libavformat.a"
+        "${FFMPEG_STATIC_ROOT}/lib/libavcodec.a"
+        "${FFMPEG_STATIC_ROOT}/lib/libswscale.a"
+        "${FFMPEG_STATIC_ROOT}/lib/libswresample.a"
+        "${FFMPEG_STATIC_ROOT}/lib/libavutil.a"
+        z
+        bz2
+        iconv
+    )
+    message(STATUS "Using self-contained static FFmpeg from: ${FFMPEG_STATIC_ROOT}")
+endif()
+
+# 2. Fallback to pkg-config (dev environments)
+if(NOT FFMPEG_FOUND)
+    find_package(PkgConfig QUIET)
+    if(PKG_CONFIG_FOUND)
+        list(APPEND CMAKE_PREFIX_PATH "/opt/homebrew" "/usr/local")
+        set(ENV{PKG_CONFIG_PATH} "/opt/homebrew/lib/pkgconfig:/usr/local/lib/pkgconfig:$ENV{PKG_CONFIG_PATH}")
+        
+        pkg_check_modules(FFMPEG IMPORTED_TARGET libavcodec libavformat libswscale libavutil libswresample)
+        if(FFMPEG_FOUND)
+            message(STATUS "Found FFmpeg via pkg-config: ${FFMPEG_LIBRARIES}")
+        endif()
+    endif()
+endif()
+
+# 3. Fallback manual discovery if pkg-config is not present or failed
 if(NOT FFMPEG_FOUND)
     message(STATUS "Searching for FFmpeg manually in Homebrew/System paths...")
     find_path(AVCODEC_INCLUDE_DIR libavcodec/avcodec.h
@@ -74,15 +100,15 @@ if(NOT FFMPEG_FOUND)
         add_library(FFmpeg::FFmpeg INTERFACE IMPORTED)
         target_include_directories(FFmpeg::FFmpeg INTERFACE ${AVCODEC_INCLUDE_DIR})
         target_link_libraries(FFmpeg::FFmpeg INTERFACE
-            ${AVCODEC_LIB}
             ${AVFORMAT_LIB}
+            ${AVCODEC_LIB}
             ${SWSCALE_LIB}
-            ${AVUTIL_LIB}
             ${SWRESAMPLE_LIB}
+            ${AVUTIL_LIB}
         )
         message(STATUS "Found FFmpeg manually: ${AVCODEC_LIB}")
     else()
-        message(FATAL_ERROR "FFmpeg development libraries not found! Please run: brew install ffmpeg pkg-config")
+        message(FATAL_ERROR "FFmpeg development libraries not found! Run ./scripts/build_ffmpeg_universal.sh or brew install ffmpeg pkg-config")
     endif()
 endif()
 
@@ -95,6 +121,9 @@ if(APPLE)
     find_library(OPENGL_FW OpenGL REQUIRED)
     find_library(COCOA_FW Cocoa REQUIRED)
     find_library(CARBON_FW Carbon REQUIRED)
+    find_library(SECURITY_FW Security REQUIRED)
+    find_library(COREFOUNDATION_FW CoreFoundation REQUIRED)
+    find_library(CORESERVICES_FW CoreServices REQUIRED)
 endif()
 
 # ==============================================================================
@@ -216,6 +245,9 @@ if(APPLE)
         ${OPENGL_FW}
         ${COCOA_FW}
         ${CARBON_FW}
+        ${SECURITY_FW}
+        ${COREFOUNDATION_FW}
+        ${CORESERVICES_FW}
     )
 endif()
 

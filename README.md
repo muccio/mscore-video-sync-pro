@@ -116,28 +116,69 @@ mscore-video-sync-pro/
 
 ---
 
-## 🚀 Build & Installation
+## 📦 Installation (macOS — Apple Silicon & Intel)
 
-### 1. Prerequisites (macOS)
+Prebuilt **Universal Binary (`arm64` + `x86_64`)** packages are available on the [GitHub Releases](https://github.com/muccio/mscore-video-sync-pro/releases) page. They are **100% self-contained** (FFmpeg is statically linked with zero Homebrew/external dylib dependencies) and support **macOS 12.0 (Monterey) or later** on both Apple Silicon (M1–M4) and Intel Macs.
+
+### 1. Download & Copy the Bundles
+Download and unzip the desired archives from Releases, then copy each bundle to its standard macOS folder:
+
+| Format | Destination Folder |
+| :--- | :--- |
+| **VST3** (`MScore Video Sync Pro.vst3`) | `/Library/Audio/Plug-Ins/VST3/` *(or `~/Library/Audio/Plug-Ins/VST3/`)* |
+| **Audio Unit** (`MScore Video Sync Pro.component`) | `/Library/Audio/Plug-Ins/Components/` *(or `~/Library/Audio/Plug-Ins/Components/`)* |
+| **Standalone App** (`MScore Video Sync Pro.app`) | `/Applications/` |
+
+### 2. Remove macOS Gatekeeper Quarantine (Required for Unsigned Builds)
+Because this open-source release is ad-hoc signed rather than Apple-notarized, macOS attaches a quarantine flag when downloaded from a browser. Run these commands in **Terminal** after copying the files:
+
 ```bash
-brew install cmake ninja pkg-config ffmpeg
+# If installed in the system-wide folders (/Library/...):
+sudo xattr -cr "/Library/Audio/Plug-Ins/VST3/MScore Video Sync Pro.vst3"
+sudo xattr -cr "/Library/Audio/Plug-Ins/Components/MScore Video Sync Pro.component"
+xattr -cr "/Applications/MScore Video Sync Pro.app"
+
+# If installed in your user folder (~/Library/...):
+xattr -cr "$HOME/Library/Audio/Plug-Ins/VST3/MScore Video Sync Pro.vst3"
+xattr -cr "$HOME/Library/Audio/Plug-Ins/Components/MScore Video Sync Pro.component"
 ```
 
-### 2. Compile Everything (VST3, AU, Standalone)
+*(Optional — if your DAW still reports an invalid signature after copying, re-apply a local ad-hoc signature:)*
+```bash
+codesign --force --deep --sign - --timestamp=none "$HOME/Library/Audio/Plug-Ins/VST3/MScore Video Sync Pro.vst3"
+```
+
+### 3. Activating in Cubase / Nuendo (Clearing Blocklist)
+If an older version was previously blacklisted by Cubase:
+1. Replace the `.vst3` bundle with the latest Universal release and run `xattr -cr` as shown above.
+2. Open Cubase → **Studio** → **VST Plug-in Manager** → click the **Blocklist** tab.
+3. Select **MScore Video Sync Pro** and click **Reactivate** (or delete Cubase's plugin cache / click **Rescan All**), then restart Cubase.
+
+### 4. Activating in MuseScore 4
+1. Quit and reopen **MuseScore 4** (or open **Preferences → General / Plugins** and rescan VST3 plugins).
+2. Press `F10` to open the **Mixer**, add an effect slot on the Master or Instrument channel, and select **MScore Video Sync Pro**.
+
+---
+
+## 🚀 Building from Source (macOS Universal)
+
+### 1. Prerequisites
+```bash
+brew install cmake ninja
+```
+*(Xcode Command Line Tools are required; Homebrew `ffmpeg` is no longer needed because the build script compiles a self-contained static Universal FFmpeg automatically.)*
+
+### 2. Compile, Sign & Verify Everything (VST3, AU, Standalone)
 ```bash
 ./scripts/build_mac.sh
 ```
+This script automatically:
+1. Builds static Universal (`arm64` + `x86_64`, macOS 12.0+) FFmpeg libraries via `scripts/build_ffmpeg_universal.sh`.
+2. Compiles Universal **VST3**, **AU**, and **Standalone** targets via CMake/Ninja.
+3. Signs all bundles cleanly (`codesign --force --deep --sign -`), verifies `codesign --verify --deep --strict`, confirms `x86_64 arm64` via `lipo -info`, and asserts via `otool -L` that **zero** `/opt/homebrew` or `/usr/local` dylibs are linked.
+4. Deploys the VST3 and AU bundles to `~/Library/Audio/Plug-Ins/`.
 
-Or configure manually via CMake:
-```bash
-cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-ninja -C build
-```
-
-The build produces:
-* **VST3 Plugin**: `build/MScoreVideoSyncPro_artefacts/Release/VST3/MScore Video Sync Pro.vst3` (automatically copied to `~/Library/Audio/Plug-Ins/VST3/`)
-* **Audio Unit Plugin**: `build/MScoreVideoSyncPro_artefacts/Release/AU/MScore Video Sync Pro.component`
-* **Standalone Application**: `build/MScoreVideoSyncPro_artefacts/Release/Standalone/MScore Video Sync Pro.app`
+*(Pass `./scripts/build_mac.sh --native` for a faster single-architecture local development build.)*
 
 ---
 
@@ -147,9 +188,9 @@ The build produces:
 2. Press `F10` to open the **Mixer**.
 3. Under the Master channel or an Instrument channel, click an effect slot and insert **MScore Video Sync Pro**.
 4. Drag & drop your video file directly onto the plugin window or click **Load Video...**.
-5. Click **Float Window** in the top bar to detach the persistent video viewport:
+5. Click **Float** in the top bar to detach the persistent video viewport:
    * You can now close the plugin window in MuseScore's mixer.
    * The detached floating video viewport will remain active, always on top, and fully synchronized with the score!
 6. Select any note or measure in MuseScore to instantly seek the video to that exact frame.
-7. Press `M` or click **+ Cue** at any time to place hitpoints with streamers and punches.
+7. Press `M` or click **+ Cue (M)** at any time to place hitpoints with streamers and punches.
 8. Export/Import your cues to CSV or import tempo maps from MuseScore MIDI files (`.mid`).
